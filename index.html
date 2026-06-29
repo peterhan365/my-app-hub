@@ -221,6 +221,12 @@
   .seg button { border:none; background:var(--panel); color:var(--text-soft); padding:7px 14px; font-size:13px; }
   .seg button.active { background:var(--accent); color:#fff; }
 
+  .sync-status { font-size: 12.5px; color: var(--text-soft); background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; margin-bottom: 12px; }
+  .sync-status.ok { color: var(--ok); border-color: var(--ok); }
+  .sync-status.err { color: var(--danger); border-color: var(--danger); }
+  .sync-status.busy { color: var(--accent); border-color: var(--accent); }
+  #cloudBtn.on { color: var(--ok); border-color: var(--ok); }
+  #cloudBtn.err { color: var(--danger); border-color: var(--danger); }
   .toast {
     position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
     background: #111827; color: #fff; padding: 11px 20px; border-radius: 10px;
@@ -249,6 +255,7 @@
       <button class="btn primary" id="addAppBtn">＋ 앱 추가</button>
       <button class="btn" id="manageCatBtn">🗂️ 카테고리</button>
       <button class="btn" id="exportBtn">📤 내보내기</button>
+      <button class="btn icon" id="cloudBtn" title="클라우드 동기화">☁️</button>
       <button class="btn icon" id="settingsBtn" title="설정·백업">⚙️</button>
       <button class="btn icon" id="themeBtn" title="테마 전환">🌙</button>
     </div>
@@ -405,6 +412,37 @@
         </div>
         <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
         <div class="field">
+          <label>☁️ 클라우드 자동 동기화 (GitHub Gist)</label>
+          <div class="hint" style="margin-bottom:10px;">모든 PC가 같은 데이터를 공유합니다. 비공개 Gist에 저장되며, 토큰은 이 브라우저에만 보관되고 백업/저장소에는 포함되지 않습니다.</div>
+          <div id="syncStatusLine" class="sync-status">연결 안 됨</div>
+
+          <div id="syncDisconnected">
+            <div class="field" style="margin-bottom:10px;">
+              <label>GitHub 토큰 <span class="req">*</span></label>
+              <input type="password" id="sy_token" placeholder="gist 권한 토큰 (ghp_...)" autocomplete="off" />
+              <div class="hint"><a href="https://github.com/settings/tokens/new?scopes=gist&description=My%20App%20Hub%20Sync" target="_blank" rel="noopener">여기서 토큰 생성</a> → 'gist'만 체크 → Generate → 복사해 붙여넣기</div>
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label>Gist ID <span class="hint" style="font-weight:400">(첫 PC는 비워두면 자동 생성, 다른 PC는 그 ID 입력)</span></label>
+              <input type="text" id="sy_gist" placeholder="비워두면 새로 만듭니다" autocomplete="off" />
+            </div>
+            <button class="btn primary" id="syncConnectBtn">🔗 연결 / 생성</button>
+          </div>
+
+          <div id="syncConnected" style="display:none;">
+            <div class="field" style="margin-bottom:10px;">
+              <label>Gist ID <span class="hint" style="font-weight:400">— 다른 PC에서 이 ID를 입력하세요</span></label>
+              <input type="text" id="sy_gist_show" readonly />
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn" id="syncNowBtn">🔄 지금 동기화</button>
+              <button class="btn" id="syncCopyBtn">📋 Gist ID 복사</button>
+              <button class="btn danger" id="syncDisconnectBtn">연결 해제</button>
+            </div>
+          </div>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
+        <div class="field">
           <label>데이터 백업 / 복원</label>
           <div class="hint" style="margin-bottom:10px;">localStorage는 이 브라우저에만 저장됩니다. 다른 PC로 옮기거나 안전하게 보관하려면 JSON으로 내보내세요.</div>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -443,6 +481,16 @@ let catDraft = null;            // working copy in category manager
 let editingCatId = null;        // sidebar inline edit
 let dragCatId = null;           // sidebar drag-reorder source
 
+/* ---------- Cloud sync (GitHub Gist) ---------- */
+const SYNC_KEY = "appHub.sync";
+const GIST_FILE = "app-hub-data.json";
+let sync = loadSync();          // { token, gistId, enabled, lastSync }
+let applyingRemote = false;     // true while overwriting state from remote (suppress push)
+let pendingPush = false;        // a local change is queued for upload
+let pushTimer = null;
+let pulling = false;
+let pollTimer = null;
+
 function uid(prefix) {
   return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
@@ -466,6 +514,7 @@ function defaultData() {
       },
     ],
     settings: { viewMode: "card", theme: "light" },
+    meta: { updatedAt: nowISO() },
   };
 }
 
@@ -476,6 +525,7 @@ function load() {
     const d = JSON.parse(raw);
     if (!d.categories || !d.apps) return defaultData();
     if (!d.settings) d.settings = { viewMode: "card", theme: "light" };
+    if (!d.meta) d.meta = { updatedAt: nowISO() };
     return d;
   } catch (e) {
     console.error("load failed", e);
@@ -483,8 +533,11 @@ function load() {
   }
 }
 function save() {
+  state.meta = state.meta || {};
+  if (!applyingRemote) state.meta.updatedAt = nowISO();
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch (e) { toast("저장 실패: 저장공간이 가득 찼을 수 있습니다."); }
+  if (!applyingRemote && sync.enabled && sync.token && sync.gistId) schedulePush();
 }
 
 /* ---------- Helpers ---------- */
@@ -1030,6 +1083,158 @@ function resetAll() {
   state = defaultData(); save(); applyTheme(); closeOverlays(); renderAll(); toast("초기화했습니다.");
 }
 
+/* ---------- Cloud sync implementation ---------- */
+function loadSync() {
+  try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; }
+  catch (e) { return {}; }
+}
+function saveSync() { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); }
+function authHeaders() {
+  return {
+    "Authorization": "Bearer " + sync.token,
+    "Accept": "application/vnd.github+json",
+    "Content-Type": "application/json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+}
+function timeShort() {
+  const d = new Date();
+  return d.toTimeString().slice(0, 5);
+}
+function setSyncStatus(msg, kind) {
+  const el = $("#syncStatusLine");
+  if (el) { el.textContent = msg; el.className = "sync-status" + (kind ? " " + kind : ""); }
+  const cb = $("#cloudBtn");
+  if (cb) {
+    cb.classList.toggle("on", sync.enabled && kind !== "err");
+    cb.classList.toggle("err", kind === "err");
+    cb.title = "클라우드 동기화 — " + msg;
+  }
+}
+
+function schedulePush() {
+  pendingPush = true;
+  clearTimeout(pushTimer);
+  setSyncStatus("저장 대기…", "busy");
+  pushTimer = setTimeout(pushNow, 1500);
+}
+async function pushNow() {
+  if (!sync.enabled || !sync.token || !sync.gistId) { pendingPush = false; return; }
+  pendingPush = false;
+  try {
+    setSyncStatus("업로드 중…", "busy");
+    const res = await fetch("https://api.github.com/gists/" + sync.gistId, {
+      method: "PATCH", headers: authHeaders(),
+      body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(state) } } }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    sync.lastSync = nowISO(); saveSync();
+    setSyncStatus("동기화됨 · " + timeShort(), "ok");
+  } catch (e) {
+    setSyncStatus("업로드 실패: " + e.message, "err");
+  }
+}
+async function pullNow(announce, force) {
+  if (!sync.enabled || !sync.token || !sync.gistId || pulling) return;
+  pulling = true;
+  try {
+    setSyncStatus("확인 중…", "busy");
+    const res = await fetch("https://api.github.com/gists/" + sync.gistId, { headers: authHeaders(), cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const g = await res.json();
+    const f = g.files && g.files[GIST_FILE];
+    if (!f) { setSyncStatus("원격 데이터 없음 — 업로드합니다", "busy"); pulling = false; schedulePush(); return; }
+    let content = f.content;
+    if (f.truncated && f.raw_url) content = await (await fetch(f.raw_url, { cache: "no-store" })).text();
+    const remote = JSON.parse(content);
+    if (!remote.categories || !remote.apps) throw new Error("원격 데이터 형식 오류");
+    const rT = (remote.meta && remote.meta.updatedAt) || "";
+    const lT = (state.meta && state.meta.updatedAt) || "";
+    // force = explicit connect to an existing gist → remote is authoritative
+    if (force || rT > lT) {
+      applyingRemote = true;
+      state = remote;
+      if (!state.settings) state.settings = { viewMode: "card", theme: "light" };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      applyingRemote = false;
+      if (filterCat !== "all" && filterCat !== "uncat" && !catById(filterCat)) filterCat = "all";
+      applyTheme(); renderAll();
+      setSyncStatus("내려받음 · " + timeShort(), "ok");
+      if (announce) toast("다른 기기의 변경사항을 불러왔습니다.");
+    } else {
+      setSyncStatus("동기화됨 · " + timeShort(), "ok");
+    }
+    sync.lastSync = nowISO(); saveSync();
+  } catch (e) {
+    setSyncStatus("동기화 실패: " + e.message, "err");
+    if (announce) toast("동기화 실패: " + e.message);
+  } finally {
+    pulling = false;
+  }
+}
+async function syncConnect() {
+  const token = $("#sy_token").value.trim();
+  const gistId = $("#sy_gist").value.trim();
+  if (!token) return toast("GitHub 토큰을 입력하세요.");
+  sync.token = token;
+  try {
+    if (gistId) {
+      if (!confirm("이 PC의 현재 데이터는 원격(Gist) 데이터로 대체됩니다. 계속할까요?\n(필요하면 먼저 JSON 내보내기로 백업하세요)")) { renderSyncUI(); return; }
+      sync.gistId = gistId; sync.enabled = true; saveSync();
+      setSyncStatus("연결 중…", "busy");
+      await pullNow(false, true);
+      toast("동기화를 연결했습니다.");
+    } else {
+      setSyncStatus("Gist 생성 중…", "busy");
+      const res = await fetch("https://api.github.com/gists", {
+        method: "POST", headers: authHeaders(),
+        body: JSON.stringify({
+          description: "My App Hub — sync data (do not delete)",
+          public: false,
+          files: { [GIST_FILE]: { content: JSON.stringify(state) } },
+        }),
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status + " (토큰의 'gist' 권한을 확인하세요)");
+      const g = await res.json();
+      sync.gistId = g.id; sync.enabled = true; sync.lastSync = nowISO(); saveSync();
+      setSyncStatus("동기화됨 · " + timeShort(), "ok");
+      toast("새 동기화 저장소를 만들었습니다. 다른 PC엔 이 Gist ID를 입력하세요.");
+    }
+    startPolling();
+    renderSyncUI();
+  } catch (e) {
+    sync.enabled = false; saveSync();
+    setSyncStatus("연결 실패: " + e.message, "err");
+    toast("연결 실패: " + e.message);
+    renderSyncUI();
+  }
+}
+function syncDisconnect() {
+  if (!confirm("이 PC에서 동기화를 해제할까요? (Gist 데이터는 남아 있고, 토큰만 이 브라우저에서 지워집니다)")) return;
+  stopPolling();
+  sync = {}; saveSync();
+  setSyncStatus("연결 안 됨");
+  renderSyncUI();
+  toast("동기화를 해제했습니다.");
+}
+function startPolling() {
+  stopPolling();
+  if (!sync.enabled) return;
+  pollTimer = setInterval(() => { if (!pendingPush && !document.hidden) pullNow(false); }, 20000);
+}
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+function renderSyncUI() {
+  const connected = !!(sync.enabled && sync.token && sync.gistId);
+  $("#syncDisconnected").style.display = connected ? "none" : "block";
+  $("#syncConnected").style.display = connected ? "block" : "none";
+  if (connected) {
+    $("#sy_gist_show").value = sync.gistId;
+    setSyncStatus(sync.lastSync ? ("동기화됨 · 마지막 " + new Date(sync.lastSync).toTimeString().slice(0,5)) : "연결됨", "ok");
+  } else {
+    setSyncStatus("연결 안 됨");
+  }
+}
+
 /* ---------- Theme ---------- */
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.settings.theme || "light");
@@ -1082,6 +1287,20 @@ function init() {
   $("#importJsonBtn").onclick = () => $("#importFile").click();
   $("#importFile").onchange = (e) => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ""; };
   $("#resetBtn").onclick = resetAll;
+
+  // cloud sync
+  $("#cloudBtn").onclick = () => { openOverlay("settingsOverlay"); $("#syncStatusLine").scrollIntoView({ block: "center" }); };
+  $("#syncConnectBtn").onclick = syncConnect;
+  $("#syncNowBtn").onclick = () => pullNow(true);
+  $("#syncDisconnectBtn").onclick = syncDisconnect;
+  $("#syncCopyBtn").onclick = () => {
+    const v = $("#sy_gist_show").value;
+    navigator.clipboard?.writeText(v).then(() => toast("Gist ID를 복사했습니다."), () => toast("복사 실패 — 직접 선택해 복사하세요."));
+  };
+  renderSyncUI();
+  if (sync.enabled && sync.token && sync.gistId) { pullNow(false); startPolling(); }
+  // pull fresh data when the tab regains focus
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && sync.enabled && !pendingPush) pullNow(false); });
 
   // close handlers
   $$("[data-close]").forEach((b) => b.onclick = closeOverlays);
