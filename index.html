@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>앱 카탈로그 대시보드 — My App Hub</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --panel-2: #fafafa;
+    --text: #1f2430;
+    --text-soft: #5b6472;
+    --border: #e4e7ec;
+    --accent: #4f46e5;
+    --accent-soft: #eef0ff;
+    --shadow: 0 1px 3px rgba(16,24,40,.08), 0 1px 2px rgba(16,24,40,.06);
+    --shadow-lg: 0 12px 32px rgba(16,24,40,.18);
+    --radius: 14px;
+    --danger: #dc2626;
+    --ok: #16a34a;
+  }
+  html[data-theme="dark"] {
+    --bg: #14161c;
+    --panel: #1c1f27;
+    --panel-2: #21242d;
+    --text: #e7e9ee;
+    --text-soft: #9aa3b2;
+    --border: #2c303a;
+    --accent: #7c7cff;
+    --accent-soft: #262842;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+    --shadow-lg: 0 16px 40px rgba(0,0,0,.55);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    background: var(--bg); color: var(--text);
+    -webkit-font-smoothing: antialiased; font-size: 14px; line-height: 1.5;
+  }
+  button { font-family: inherit; cursor: pointer; }
+  input, select, textarea { font-family: inherit; font-size: 14px; }
+  a { color: var(--accent); }
+
+  /* ---------- Layout ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 20px; background: var(--panel);
+    border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; white-space: nowrap; }
+  .brand .logo {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--accent), #9333ea);
+    display: grid; place-items: center; color: #fff; font-size: 16px;
+  }
+  .search {
+    flex: 1; min-width: 180px; max-width: 460px;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px;
+  }
+  .search input { border: none; outline: none; background: transparent; color: var(--text); width: 100%; }
+  .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    padding: 8px 13px; border-radius: 10px; font-size: 13.5px; font-weight: 500;
+    transition: background .15s, border-color .15s, transform .05s;
+  }
+  .btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.danger { color: var(--danger); }
+  .btn.danger:hover { background: #fee2e2; border-color: var(--danger); }
+  html[data-theme="dark"] .btn.danger:hover { background: #3a1d1d; }
+  .btn.icon { padding: 8px 10px; }
+  .btn.sm { padding: 5px 9px; font-size: 12.5px; }
+
+  .layout { display: grid; grid-template-columns: 248px 1fr; align-items: start; gap: 0; }
+  .sidebar {
+    position: sticky; top: 61px; align-self: start;
+    height: calc(100vh - 61px); overflow-y: auto;
+    padding: 16px 12px; border-right: 1px solid var(--border); background: var(--panel);
+  }
+  .side-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-soft); font-weight: 700; margin: 6px 8px 8px; }
+  .cat-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 10px; border-radius: 9px; cursor: pointer;
+    color: var(--text); user-select: none; margin-bottom: 2px;
+  }
+  .cat-item:hover { background: var(--panel-2); }
+  .cat-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .cat-item[data-cat] { cursor: grab; }
+  .cat-item[data-cat]:active { cursor: grabbing; }
+  .cat-item.dragging { opacity: .4; }
+  .cat-item.dragover { box-shadow: inset 0 2px 0 0 var(--accent); }
+  .cat-item.editing { gap: 6px; padding: 5px 8px; cursor: default; }
+  .cat-item .se-color { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 6px; padding: 1px; background: var(--panel); cursor: pointer; flex-shrink: 0; }
+  .cat-item .se-name { flex: 1; min-width: 0; border: 1px solid var(--accent); border-radius: 7px; padding: 5px 8px; background: var(--panel); color: var(--text); outline: none; }
+  .cat-item .se-save { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 7px; padding: 4px 9px; font-size: 13px; line-height: 1; }
+  .cat-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
+  .cat-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cat-count { font-size: 12px; color: var(--text-soft); background: var(--panel-2); padding: 1px 8px; border-radius: 999px; }
+  .cat-item.active .cat-count { background: var(--panel); }
+
+  .main { padding: 22px 26px 60px; min-height: calc(100vh - 61px); }
+  .main-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+  .main-head h2 { margin: 0; font-size: 19px; }
+  .main-head .count { color: var(--text-soft); font-weight: 400; font-size: 14px; }
+  .view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .view-toggle button { border: none; background: var(--panel); color: var(--text-soft); padding: 7px 12px; font-size: 13px; }
+  .view-toggle button.active { background: var(--accent); color: #fff; }
+
+  /* ---------- Cards ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
+    transition: transform .12s, box-shadow .12s, border-color .12s;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--accent); }
+  .card-thumb { height: 130px; background: var(--panel-2); background-size: cover; background-position: center; border-bottom: 1px solid var(--border); display:grid; place-items:center; font-size: 44px; }
+  .card-body { padding: 15px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .card-top { display: flex; align-items: flex-start; gap: 9px; }
+  .card-emoji { font-size: 22px; line-height: 1.2; }
+  .card-title { font-weight: 700; font-size: 15.5px; flex: 1; word-break: break-word; }
+  .card-desc { color: var(--text-soft); font-size: 13px; flex: 1; }
+  .card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .badge.cat { color: #fff; }
+  .badge.status-live { background: #dcfce7; color: #15803d; }
+  .badge.status-dev  { background: #fef3c7; color: #b45309; }
+  .badge.status-archived { background: #e5e7eb; color: #4b5563; }
+  html[data-theme="dark"] .badge.status-live { background:#14331f; color:#4ade80; }
+  html[data-theme="dark"] .badge.status-dev { background:#3a2c0f; color:#fbbf24; }
+  html[data-theme="dark"] .badge.status-archived { background:#2a2e38; color:#9ca3af; }
+  .badge.private { background: var(--panel-2); color: var(--text-soft); border: 1px dashed var(--border); }
+  .tag { font-size: 11px; color: var(--text-soft); background: var(--panel-2); padding: 2px 8px; border-radius: 6px; }
+  .card-actions { display: flex; gap: 8px; margin-top: 4px; }
+  .card-actions .btn { flex: 1; justify-content: center; }
+
+  /* List view */
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .row {
+    display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow);
+  }
+  .row:hover { border-color: var(--accent); }
+  .row .r-emoji { font-size: 22px; }
+  .row .r-main { flex: 1; min-width: 0; }
+  .row .r-title { font-weight: 600; }
+  .row .r-desc { color: var(--text-soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .r-actions { display: flex; gap: 6px; }
+
+  .empty { text-align: center; color: var(--text-soft); padding: 70px 20px; }
+  .empty .big { font-size: 46px; margin-bottom: 12px; }
+
+  /* ---------- Modal ---------- */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(16,18,27,.55);
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 40px 16px; z-index: 100; overflow-y: auto;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: var(--panel); border-radius: 16px; box-shadow: var(--shadow-lg);
+    width: 100%; max-width: 560px; border: 1px solid var(--border);
+    animation: pop .15s ease-out;
+  }
+  .modal.wide { max-width: 760px; }
+  @keyframes pop { from { transform: scale(.97); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--border); }
+  .modal-head h3 { margin: 0; font-size: 17px; }
+  .modal-body { padding: 20px 22px; max-height: 66vh; overflow-y: auto; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 22px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .x { border: none; background: transparent; font-size: 22px; color: var(--text-soft); line-height: 1; padding: 4px 8px; border-radius: 8px; }
+  .x:hover { background: var(--panel-2); }
+
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-soft); margin-bottom: 6px; }
+  .field label .req { color: var(--danger); }
+  .field input[type=text], .field input[type=url], .field textarea, .field select {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px;
+    background: var(--panel-2); color: var(--text); outline: none;
+  }
+  .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent); }
+  .field textarea { resize: vertical; min-height: 60px; }
+  .field .hint { font-size: 11.5px; color: var(--text-soft); margin-top: 4px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .toggle-row { display: flex; align-items: center; gap: 10px; }
+  .switch { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: var(--border); border-radius: 999px; transition: .2s; }
+  .slider:before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider:before { transform: translateX(18px); }
+
+  /* category manager rows */
+  .catrow { display: flex; align-items: center; gap: 10px; padding: 9px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; background: var(--panel-2); }
+  .catrow input[type=text] { flex: 1; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); }
+  .catrow input[type=color] { width: 36px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 2px; cursor: pointer; }
+  .move { display: flex; flex-direction: column; gap: 1px; }
+  .move button { padding: 0 6px; font-size: 11px; line-height: 1.4; border:1px solid var(--border); background:var(--panel); border-radius:5px; color:var(--text-soft); }
+
+  /* export */
+  .checklist { border: 1px solid var(--border); border-radius: 10px; padding: 6px; max-height: 220px; overflow-y: auto; background: var(--panel-2); }
+  .checkitem { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; }
+  .checkitem:hover { background: var(--panel); }
+  .checkitem input { width: 17px; height: 17px; accent-color: var(--accent); }
+  .checkitem .cnt { margin-left: auto; color: var(--text-soft); font-size: 12px; }
+  .preview-box { border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); padding: 14px; max-height: 240px; overflow: auto; font-size: 13px; }
+  .preview-box .pv-cat { font-weight: 700; margin: 10px 0 6px; color: var(--accent); }
+  .preview-box .pv-app { padding: 4px 0; border-bottom: 1px dashed var(--border); }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:9px; overflow:hidden; }
+  .seg button { border:none; background:var(--panel); color:var(--text-soft); padding:7px 14px; font-size:13px; }
+  .seg button.active { background:var(--accent); color:#fff; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #111827; color: #fff; padding: 11px 20px; border-radius: 10px;
+    box-shadow: var(--shadow-lg); opacity: 0; transition: .25s; z-index: 200; font-size: 13.5px; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border);
+               display: flex; gap: 6px; overflow-x: auto; }
+    .side-title { display: none; }
+    .cat-item { white-space: nowrap; }
+    .main { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><span class="logo">🚀</span><span>My App Hub</span></div>
+    <div class="search">
+      <span>🔍</span>
+      <input id="searchInput" type="text" placeholder="제목·설명·태그 검색…" autocomplete="off" />
+    </div>
+    <div class="topbar-actions">
+      <button class="btn primary" id="addAppBtn">＋ 앱 추가</button>
+      <button class="btn" id="manageCatBtn">🗂️ 카테고리</button>
+      <button class="btn" id="exportBtn">📤 내보내기</button>
+      <button class="btn icon" id="settingsBtn" title="설정·백업">⚙️</button>
+      <button class="btn icon" id="themeBtn" title="테마 전환">🌙</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <div class="main-head">
+        <h2 id="mainTitle">전체 앱 <span class="count" id="mainCount"></span></h2>
+        <div class="view-toggle" id="viewToggle">
+          <button data-view="card">▦ 카드</button>
+          <button data-view="list">☰ 리스트</button>
+        </div>
+      </div>
+      <div id="content"></div>
+    </main>
+  </div>
+
+  <!-- App modal -->
+  <div class="overlay" id="appOverlay">
+    <div class="modal">
+      <div class="modal-head"><h3 id="appModalTitle">앱 추가</h3><button class="x" data-close>×</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>제목 <span class="req">*</span></label>
+          <input type="text" id="f_title" placeholder="앱 이름" />
+        </div>
+        <div class="field">
+          <label>설명 <span class="req">*</span></label>
+          <textarea id="f_desc" placeholder="한두 줄 요약"></textarea>
+        </div>
+        <div class="field">
+          <label>링크(URL) <span class="req">*</span></label>
+          <input type="url" id="f_url" placeholder="https://..." />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>카테고리 <span class="req">*</span></label>
+            <select id="f_cat"></select>
+          </div>
+          <div class="field">
+            <label>상태</label>
+            <select id="f_status">
+              <option value="live">운영중</option>
+              <option value="dev">개발중</option>
+              <option value="archived">보관</option>
+            </select>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>아이콘(이모지)</label>
+            <input type="text" id="f_emoji" placeholder="🧭" maxlength="4" />
+          </div>
+          <div class="field">
+            <label>태그 (쉼표로 구분)</label>
+            <input type="text" id="f_tags" placeholder="진단, 워크숍" />
+          </div>
+        </div>
+        <div class="field">
+          <label>썸네일 이미지 URL</label>
+          <input type="url" id="f_thumb" placeholder="https://... (선택)" />
+        </div>
+        <div class="field">
+          <div class="toggle-row">
+            <label class="switch"><input type="checkbox" id="f_public" checked><span class="slider"></span></label>
+            <div><strong>외부 공개 대상</strong><div class="hint">내보내기 시 이 앱을 포함할지 여부 (선택 카테고리 ∩ 공개 ON)</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn danger" id="deleteAppBtn" style="margin-right:auto; display:none;">삭제</button>
+        <button class="btn" data-close>취소</button>
+        <button class="btn primary" id="saveAppBtn">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category modal -->
+  <div class="overlay" id="catOverlay">
+    <div class="modal">
+      <div class="modal-head"><h3>카테고리 관리</h3><button class="x" data-close>×</button></div>
+      <div class="modal-body">
+        <div id="catList"></div>
+        <button class="btn" id="addCatBtn">＋ 카테고리 추가</button>
+        <div class="hint" style="margin-top:10px; font-size:11.5px; color:var(--text-soft);">화살표로 순서를 바꾸고, 색상 칩으로 색을 지정합니다. 삭제 시 속한 앱의 처리 방식을 묻습니다.</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close>닫기</button>
+        <button class="btn primary" id="saveCatBtn">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export modal -->
+  <div class="overlay" id="exportOverlay">
+    <div class="modal wide">
+      <div class="modal-head"><h3>외부 공개용 추출</h3><button class="x" data-close>×</button></div>
+      <div class="modal-body">
+        <div class="row2">
+          <div class="field">
+            <label>공개 페이지 제목</label>
+            <input type="text" id="x_title" placeholder="My App Hub" />
+          </div>
+          <div class="field">
+            <label>부제 / 소개 (선택)</label>
+            <input type="text" id="x_subtitle" placeholder="직접 만든 앱 모음" />
+          </div>
+        </div>
+        <div class="field">
+          <label>공개할 카테고리 선택</label>
+          <div class="checklist" id="x_catlist"></div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <div class="toggle-row">
+              <label class="switch"><input type="checkbox" id="x_group" checked><span class="slider"></span></label>
+              <div><strong>카테고리별 구분</strong><div class="hint">끄면 하나로 합쳐 표시</div></div>
+            </div>
+          </div>
+          <div class="field">
+            <div class="toggle-row">
+              <label class="switch"><input type="checkbox" id="x_status"><span class="slider"></span></label>
+              <div><strong>상태 배지 표시</strong><div class="hint">운영중/개발중/보관 노출</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label>미리보기 <span class="hint" id="x_count" style="font-weight:400"></span></label>
+          <div class="preview-box" id="x_preview"></div>
+          <div class="hint" style="margin-top:6px;">⚠️ 공개 대상은 <strong>선택한 카테고리 ∩ 공개 토글 ON</strong>인 앱만 포함됩니다. (이중 필터)</div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close>취소</button>
+        <button class="btn" id="dlReadmeBtn">📄 README.md 다운로드</button>
+        <button class="btn primary" id="dlHtmlBtn">🌐 index.html 다운로드</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="overlay" id="settingsOverlay">
+    <div class="modal">
+      <div class="modal-head"><h3>설정 · 백업</h3><button class="x" data-close>×</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>테마</label>
+          <div class="seg" id="themeSeg">
+            <button data-theme="light">☀️ 라이트</button>
+            <button data-theme="dark">🌙 다크</button>
+          </div>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
+        <div class="field">
+          <label>데이터 백업 / 복원</label>
+          <div class="hint" style="margin-bottom:10px;">localStorage는 이 브라우저에만 저장됩니다. 다른 PC로 옮기거나 안전하게 보관하려면 JSON으로 내보내세요.</div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn" id="exportJsonBtn">⬇️ JSON 내보내기</button>
+            <button class="btn" id="importJsonBtn">⬆️ JSON 가져오기</button>
+            <input type="file" id="importFile" accept="application/json,.json" style="display:none;" />
+          </div>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;" />
+        <div class="field">
+          <label style="color:var(--danger);">위험 구역</label>
+          <button class="btn danger" id="resetBtn">전체 데이터 초기화</button>
+        </div>
+      </div>
+      <div class="modal-foot"><button class="btn" data-close>닫기</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   앱 카탈로그 대시보드 — 단일 파일 (의존성 없음)
+   ============================================================ */
+"use strict";
+
+const STORAGE_KEY = "appHub.v1";
+const STATUS_LABEL = { live: "운영중", dev: "개발중", archived: "보관" };
+
+/* ---------- State ---------- */
+let state = load();
+let filterCat = "all";          // "all" | "uncat" | categoryId
+let search = "";
+let editingAppId = null;        // null = adding
+let catDraft = null;            // working copy in category manager
+let editingCatId = null;        // sidebar inline edit
+let dragCatId = null;           // sidebar drag-reorder source
+
+function uid(prefix) {
+  return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+function nowISO() { return new Date().toISOString(); }
+
+function defaultData() {
+  const c1 = uid("cat"), c2 = uid("cat"), c3 = uid("cat");
+  return {
+    categories: [
+      { id: c1, name: "생산성 도구", color: "#4F46E5", order: 1, description: "" },
+      { id: c2, name: "워크숍·진단", color: "#0EA5E9", order: 2, description: "" },
+      { id: c3, name: "실험실", color: "#16A34A", order: 3, description: "" },
+    ],
+    apps: [
+      {
+        id: uid("app"), title: "가치 우선순위 진단",
+        description: "쌍대비교로 가치 순위를 매기는 진단 앱",
+        url: "https://example.com", categoryId: c2, emoji: "🧭",
+        tags: ["진단", "워크숍"], status: "live", thumbnail: "",
+        isPublic: true, createdAt: nowISO(), updatedAt: nowISO(),
+      },
+    ],
+    settings: { viewMode: "card", theme: "light" },
+  };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultData();
+    const d = JSON.parse(raw);
+    if (!d.categories || !d.apps) return defaultData();
+    if (!d.settings) d.settings = { viewMode: "card", theme: "light" };
+    return d;
+  } catch (e) {
+    console.error("load failed", e);
+    return defaultData();
+  }
+}
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch (e) { toast("저장 실패: 저장공간이 가득 찼을 수 있습니다."); }
+}
+
+/* ---------- Helpers ---------- */
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function sortedCats() { return [...state.categories].sort((a, b) => (a.order || 0) - (b.order || 0)); }
+function catById(id) { return state.categories.find((c) => c.id === id); }
+function appsIn(catId) {
+  if (catId === "all") return state.apps;
+  if (catId === "uncat") return state.apps.filter((a) => !catById(a.categoryId));
+  return state.apps.filter((a) => a.categoryId === catId);
+}
+function matchesSearch(a) {
+  if (!search) return true;
+  const q = search.toLowerCase();
+  return (a.title || "").toLowerCase().includes(q)
+    || (a.description || "").toLowerCase().includes(q)
+    || (a.tags || []).some((t) => t.toLowerCase().includes(q));
+}
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* ---------- Render: sidebar ---------- */
+function renderSidebar() {
+  const total = state.apps.length;
+  const uncatCount = appsIn("uncat").length;
+  let html = `<div class="side-title">카테고리</div>`;
+  html += sideItem("all", "전체 앱", "#9aa3b2", total, false);
+  for (const c of sortedCats()) {
+    html += (editingCatId === c.id)
+      ? catEditItem(c)
+      : sideItem(c.id, c.name, c.color, appsIn(c.id).length, true);
+  }
+  if (uncatCount > 0) html += sideItem("uncat", "미분류", "#9aa3b2", uncatCount, false);
+  $("#sidebar").innerHTML = html;
+  wireSidebar();
+}
+function sideItem(id, name, color, count, draggable) {
+  const active = filterCat === id ? " active" : "";
+  const drag = draggable ? ` draggable="true" data-cat="1"` : "";
+  const tip = draggable ? ` title="더블클릭: 이름·색상 편집 · 드래그: 순서 이동"` : "";
+  return `<div class="cat-item${active}" data-id="${esc(id)}"${drag}${tip}>
+    <span class="cat-dot" style="background:${esc(color)}"></span>
+    <span class="cat-name">${esc(name)}</span>
+    <span class="cat-count">${count}</span></div>`;
+}
+function catEditItem(c) {
+  return `<div class="cat-item editing" data-id="${esc(c.id)}">
+    <input type="color" class="se-color" value="${esc(c.color)}" title="색상" />
+    <input type="text" class="se-name" value="${esc(c.name)}" />
+    <button class="se-save" title="저장">✓</button>
+  </div>`;
+}
+function wireSidebar() {
+  $$("#sidebar .cat-item").forEach((el) => {
+    const id = el.dataset.id;
+    if (el.classList.contains("editing")) {
+      const nameI = el.querySelector(".se-name");
+      const colorI = el.querySelector(".se-color");
+      const commit = () => commitCatEdit(id, nameI.value, colorI.value);
+      nameI.onkeydown = (e) => {
+        if (e.key === "Enter") { e.preventDefault(); commit(); }
+        else if (e.key === "Escape") { editingCatId = null; renderSidebar(); }
+      };
+      el.querySelector(".se-save").onmousedown = (e) => { e.preventDefault(); commit(); };
+      // commit when focus leaves the whole row (but not while picking color within it)
+      el.addEventListener("focusout", () => {
+        setTimeout(() => {
+          if (editingCatId === id && el.isConnected && !el.contains(document.activeElement)) commit();
+        }, 200);
+      });
+      setTimeout(() => { nameI.focus(); nameI.select(); }, 30);
+      return;
+    }
+    el.onclick = () => { filterCat = id; renderSidebar(); renderContent(); };
+    if (el.dataset.cat) {
+      el.ondblclick = (e) => { e.preventDefault(); editingCatId = id; renderSidebar(); };
+      el.ondragstart = (e) => { dragCatId = id; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; };
+      el.ondragend = () => { dragCatId = null; $$("#sidebar .cat-item").forEach((x) => x.classList.remove("dragover", "dragging")); };
+      el.ondragover = (e) => { if (dragCatId && dragCatId !== id) { e.preventDefault(); el.classList.add("dragover"); } };
+      el.ondragleave = () => el.classList.remove("dragover");
+      el.ondrop = (e) => { e.preventDefault(); el.classList.remove("dragover"); reorderCats(dragCatId, id); };
+    }
+  });
+}
+function commitCatEdit(id, name, color) {
+  const c = catById(id);
+  editingCatId = null;
+  if (!c) { renderSidebar(); return; }
+  const nm = (name || "").trim();
+  const changed = (nm && nm !== c.name) || (color && color !== c.color);
+  if (nm) c.name = nm;
+  if (color) c.color = color;
+  save(); renderAll();
+  if (changed) toast("카테고리를 수정했습니다.");
+}
+function reorderCats(srcId, targetId) {
+  if (!srcId || srcId === targetId) return;
+  const arr = sortedCats();
+  const from = arr.findIndex((c) => c.id === srcId);
+  const to = arr.findIndex((c) => c.id === targetId);
+  if (from < 0 || to < 0) return;
+  const [moved] = arr.splice(from, 1);
+  arr.splice(to, 0, moved);
+  arr.forEach((c, i) => { c.order = i + 1; });
+  save(); renderSidebar();
+}
+
+/* ---------- Render: content ---------- */
+function renderContent() {
+  // title
+  let title = "전체 앱";
+  if (filterCat === "uncat") title = "미분류";
+  else if (filterCat !== "all") title = catById(filterCat)?.name || "전체 앱";
+  $("#mainTitle").innerHTML = esc(title) + ` <span class="count" id="mainCount"></span>`;
+
+  let apps = appsIn(filterCat).filter(matchesSearch);
+  apps = [...apps].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+  $("#mainCount").textContent = `· ${apps.length}개`;
+
+  // view toggle active
+  $$("#viewToggle button").forEach((b) =>
+    b.classList.toggle("active", b.dataset.view === state.settings.viewMode));
+
+  const el = $("#content");
+  if (apps.length === 0) {
+    el.innerHTML = `<div class="empty"><div class="big">📭</div>
+      <div>${search ? "검색 결과가 없습니다." : "아직 앱이 없습니다. <strong>＋ 앱 추가</strong>로 시작하세요."}</div></div>`;
+    return;
+  }
+  el.innerHTML = state.settings.viewMode === "card"
+    ? `<div class="grid">${apps.map(cardHTML).join("")}</div>`
+    : `<div class="list">${apps.map(rowHTML).join("")}</div>`;
+  wireCardEvents();
+}
+
+function statusBadge(a) {
+  if (!a.status) return "";
+  return `<span class="badge status-${a.status}">${STATUS_LABEL[a.status] || a.status}</span>`;
+}
+function catBadge(a) {
+  const c = catById(a.categoryId);
+  if (!c) return `<span class="badge cat" style="background:#9aa3b2">미분류</span>`;
+  return `<span class="badge cat" style="background:${esc(c.color)}">${esc(c.name)}</span>`;
+}
+function cardHTML(a) {
+  const thumb = a.thumbnail
+    ? `<div class="card-thumb" style="background-image:url('${esc(a.thumbnail)}')"></div>`
+    : `<div class="card-thumb">${esc(a.emoji || "🗂️")}</div>`;
+  const tags = (a.tags || []).slice(0, 4).map((t) => `<span class="tag">#${esc(t)}</span>`).join("");
+  const priv = a.isPublic ? "" : `<span class="badge private">비공개</span>`;
+  return `<div class="card" data-id="${a.id}">
+    ${thumb}
+    <div class="card-body">
+      <div class="card-top">
+        <span class="card-emoji">${esc(a.emoji || "🗂️")}</span>
+        <span class="card-title">${esc(a.title)}</span>
+      </div>
+      <div class="card-desc">${esc(a.description)}</div>
+      <div class="card-meta">${catBadge(a)} ${statusBadge(a)} ${priv}</div>
+      ${tags ? `<div class="card-meta">${tags}</div>` : ""}
+      <div class="card-actions">
+        <button class="btn primary sm open-app" data-url="${esc(a.url)}">열기 ↗</button>
+        <button class="btn sm edit-app" data-id="${a.id}">편집</button>
+      </div>
+    </div></div>`;
+}
+function rowHTML(a) {
+  const priv = a.isPublic ? "" : `<span class="badge private">비공개</span>`;
+  return `<div class="row" data-id="${a.id}">
+    <span class="r-emoji">${esc(a.emoji || "🗂️")}</span>
+    <div class="r-main">
+      <div class="r-title">${esc(a.title)}</div>
+      <div class="r-desc">${esc(a.description)}</div>
+    </div>
+    <div class="card-meta">${catBadge(a)} ${statusBadge(a)} ${priv}</div>
+    <div class="r-actions">
+      <button class="btn primary sm open-app" data-url="${esc(a.url)}">열기 ↗</button>
+      <button class="btn sm edit-app" data-id="${a.id}">편집</button>
+    </div></div>`;
+}
+function wireCardEvents() {
+  $$(".open-app").forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const url = b.dataset.url;
+    if (url) window.open(url, "_blank", "noopener");
+  });
+  $$(".edit-app").forEach((b) => b.onclick = (e) => { e.stopPropagation(); openAppModal(b.dataset.id); });
+}
+
+/* ---------- App modal ---------- */
+function fillCatSelect() {
+  const sel = $("#f_cat");
+  sel.innerHTML = sortedCats().map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")
+    + `<option value="">— 미분류 —</option>`;
+}
+function openAppModal(id) {
+  editingAppId = id || null;
+  fillCatSelect();
+  const a = id ? state.apps.find((x) => x.id === id) : null;
+  $("#appModalTitle").textContent = a ? "앱 편집" : "앱 추가";
+  $("#deleteAppBtn").style.display = a ? "inline-flex" : "none";
+  $("#f_title").value = a?.title || "";
+  $("#f_desc").value = a?.description || "";
+  $("#f_url").value = a?.url || "";
+  $("#f_cat").value = a ? (catById(a.categoryId) ? a.categoryId : "") : (sortedCats()[0]?.id || "");
+  $("#f_status").value = a?.status || "live";
+  $("#f_emoji").value = a?.emoji || "";
+  $("#f_tags").value = (a?.tags || []).join(", ");
+  $("#f_thumb").value = a?.thumbnail || "";
+  $("#f_public").checked = a ? !!a.isPublic : true;
+  openOverlay("appOverlay");
+  setTimeout(() => $("#f_title").focus(), 50);
+}
+function saveApp() {
+  const title = $("#f_title").value.trim();
+  const description = $("#f_desc").value.trim();
+  let url = $("#f_url").value.trim();
+  if (!title) return toast("제목을 입력하세요.");
+  if (!description) return toast("설명을 입력하세요.");
+  if (!url) return toast("링크(URL)를 입력하세요.");
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+
+  const tags = $("#f_tags").value.split(",").map((t) => t.trim()).filter(Boolean);
+  const data = {
+    title, description, url,
+    categoryId: $("#f_cat").value || "",
+    status: $("#f_status").value,
+    emoji: $("#f_emoji").value.trim(),
+    tags, thumbnail: $("#f_thumb").value.trim(),
+    isPublic: $("#f_public").checked,
+    updatedAt: nowISO(),
+  };
+  if (editingAppId) {
+    const a = state.apps.find((x) => x.id === editingAppId);
+    Object.assign(a, data);
+    toast("앱을 수정했습니다.");
+  } else {
+    state.apps.push({ id: uid("app"), createdAt: nowISO(), ...data });
+    toast("앱을 추가했습니다.");
+  }
+  save(); closeOverlays(); renderAll();
+}
+function deleteApp() {
+  if (!editingAppId) return;
+  if (!confirm("이 앱을 삭제할까요?")) return;
+  state.apps = state.apps.filter((a) => a.id !== editingAppId);
+  save(); closeOverlays(); renderAll(); toast("앱을 삭제했습니다.");
+}
+
+/* ---------- Category manager ---------- */
+function openCatModal() {
+  catDraft = sortedCats().map((c) => ({ ...c }));
+  renderCatList();
+  openOverlay("catOverlay");
+}
+function renderCatList() {
+  const el = $("#catList");
+  el.innerHTML = catDraft.map((c, i) => `
+    <div class="catrow" data-i="${i}">
+      <div class="move">
+        <button data-up="${i}" ${i === 0 ? "disabled" : ""}>▲</button>
+        <button data-down="${i}" ${i === catDraft.length - 1 ? "disabled" : ""}>▼</button>
+      </div>
+      <input type="color" value="${esc(c.color)}" data-color="${i}" />
+      <input type="text" value="${esc(c.name)}" data-name="${i}" placeholder="카테고리 이름" />
+      <button class="btn danger sm" data-del="${i}">삭제</button>
+    </div>`).join("");
+  el.querySelectorAll("[data-name]").forEach((inp) =>
+    inp.oninput = () => catDraft[+inp.dataset.name].name = inp.value);
+  el.querySelectorAll("[data-color]").forEach((inp) =>
+    inp.oninput = () => catDraft[+inp.dataset.color].color = inp.value);
+  el.querySelectorAll("[data-up]").forEach((b) =>
+    b.onclick = () => { const i = +b.dataset.up; [catDraft[i-1], catDraft[i]] = [catDraft[i], catDraft[i-1]]; renderCatList(); });
+  el.querySelectorAll("[data-down]").forEach((b) =>
+    b.onclick = () => { const i = +b.dataset.down; [catDraft[i+1], catDraft[i]] = [catDraft[i], catDraft[i+1]]; renderCatList(); });
+  el.querySelectorAll("[data-del]").forEach((b) =>
+    b.onclick = () => deleteCatFromDraft(+b.dataset.del));
+}
+function deleteCatFromDraft(i) {
+  const c = catDraft[i];
+  const count = state.apps.filter((a) => a.categoryId === c.id).length;
+  if (count > 0) {
+    const moveIt = confirm(`"${c.name}"에 앱 ${count}개가 있습니다.\n\n[확인] 속한 앱을 '미분류'로 이동\n[취소] 카테고리와 앱을 함께 삭제`);
+    c.__deleteApps = !moveIt;  // mark intent; applied on save
+  }
+  catDraft.splice(i, 1);
+  // record removed id for save reconciliation
+  if (!catDraft.__removed) Object.defineProperty(catDraft, "__removed", { value: [], enumerable: false });
+  catDraft.__removed.push({ id: c.id, deleteApps: !!c.__deleteApps });
+  renderCatList();
+}
+function addCatDraft() {
+  catDraft.push({ id: uid("cat"), name: "새 카테고리", color: "#6366F1", order: catDraft.length + 1, description: "" });
+  renderCatList();
+}
+function saveCats() {
+  // apply removals
+  const removed = catDraft.__removed || [];
+  for (const r of removed) {
+    if (r.deleteApps) {
+      state.apps = state.apps.filter((a) => a.categoryId !== r.id);
+    } else {
+      state.apps.forEach((a) => { if (a.categoryId === r.id) a.categoryId = ""; });
+    }
+  }
+  // reassign order & commit
+  catDraft.forEach((c, i) => { c.order = i + 1; delete c.__deleteApps; });
+  state.categories = catDraft.map((c) => ({ id: c.id, name: c.name.trim() || "이름없음", color: c.color, order: c.order, description: c.description || "" }));
+  // if current filter points to removed cat, reset
+  if (filterCat !== "all" && filterCat !== "uncat" && !catById(filterCat)) filterCat = "all";
+  save(); closeOverlays(); renderAll(); toast("카테고리를 저장했습니다.");
+}
+
+/* ---------- Export ---------- */
+function getPublicApps(selectedCatIds) {
+  const set = new Set(selectedCatIds);
+  return state.apps.filter((a) => a.isPublic && set.has(a.categoryId));
+}
+function openExportModal() {
+  $("#x_title").value = "My App Hub";
+  $("#x_subtitle").value = "";
+  // category checklist (only cats that have at least 1 public app are pre-checked)
+  const cats = sortedCats();
+  $("#x_catlist").innerHTML = cats.map((c) => {
+    const pub = state.apps.filter((a) => a.categoryId === c.id && a.isPublic).length;
+    return `<label class="checkitem">
+      <input type="checkbox" value="${c.id}" ${pub > 0 ? "checked" : ""}>
+      <span class="cat-dot" style="background:${esc(c.color)}"></span>
+      <span>${esc(c.name)}</span>
+      <span class="cnt">공개 ${pub} / 전체 ${state.apps.filter((a)=>a.categoryId===c.id).length}</span>
+    </label>`;
+  }).join("") || `<div class="hint" style="padding:10px;">카테고리가 없습니다.</div>`;
+  $$("#x_catlist input").forEach((i) => i.onchange = updateExportPreview);
+  $("#x_group").onchange = updateExportPreview;
+  $("#x_status").onchange = updateExportPreview;
+  $("#x_title").oninput = updateExportPreview;
+  $("#x_subtitle").oninput = updateExportPreview;
+  openOverlay("exportOverlay");
+  updateExportPreview();
+}
+function selectedExportCatIds() {
+  return $$("#x_catlist input:checked").map((i) => i.value);
+}
+function updateExportPreview() {
+  const sel = selectedExportCatIds();
+  const apps = getPublicApps(sel);
+  $("#x_count").textContent = `· 포함 ${apps.length}개`;
+  const group = $("#x_group").checked;
+  const showStatus = $("#x_status").checked;
+  const box = $("#x_preview");
+  if (apps.length === 0) { box.innerHTML = `<div style="color:var(--text-soft)">선택된 공개 앱이 없습니다.</div>`; return; }
+  let html = "";
+  if (group) {
+    for (const cid of sel) {
+      const c = catById(cid);
+      const list = apps.filter((a) => a.categoryId === cid);
+      if (!list.length) continue;
+      html += `<div class="pv-cat">${esc(c.name)}</div>`;
+      html += list.map((a) => `<div class="pv-app">${esc(a.emoji||"🗂️")} <strong>${esc(a.title)}</strong>${showStatus?` <em style="color:var(--text-soft)">[${STATUS_LABEL[a.status]||""}]</em>`:""} — ${esc(a.description)}</div>`).join("");
+    }
+  } else {
+    html += apps.map((a) => `<div class="pv-app">${esc(a.emoji||"🗂️")} <strong>${esc(a.title)}</strong>${showStatus?` <em style="color:var(--text-soft)">[${STATUS_LABEL[a.status]||""}]</em>`:""} — ${esc(a.description)}</div>`).join("");
+  }
+  box.innerHTML = html;
+}
+
+function buildExportData() {
+  const sel = selectedExportCatIds();
+  const apps = getPublicApps(sel);
+  const cats = sortedCats().filter((c) => sel.includes(c.id));
+  // Strip internal-only fields: never leak isPublic notes etc. Keep only display fields.
+  const safeApps = apps.map((a) => ({
+    title: a.title, description: a.description, url: a.url,
+    categoryId: a.categoryId, emoji: a.emoji || "", tags: a.tags || [],
+    status: a.status || "",
+  }));
+  const safeCats = cats.map((c) => ({ id: c.id, name: c.name, color: c.color }));
+  return { apps: safeApps, cats: safeCats, sel };
+}
+
+function downloadFile(filename, content, type) {
+  const blob = new Blob([content], { type: type || "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+function exportHTML() {
+  const { apps, cats } = buildExportData();
+  if (apps.length === 0) return toast("공개할 앱이 없습니다.");
+  const title = $("#x_title").value.trim() || "My App Hub";
+  const subtitle = $("#x_subtitle").value.trim();
+  const group = $("#x_group").checked;
+  const showStatus = $("#x_status").checked;
+  const payload = { title, subtitle, group, showStatus, cats, apps };
+  const html = viewerTemplate(payload);
+  downloadFile("index.html", html, "text/html;charset=utf-8");
+  toast("index.html을 다운로드했습니다.");
+}
+
+function exportReadme() {
+  const { apps, cats } = buildExportData();
+  if (apps.length === 0) return toast("공개할 앱이 없습니다.");
+  const title = $("#x_title").value.trim() || "My App Hub";
+  const subtitle = $("#x_subtitle").value.trim();
+  const group = $("#x_group").checked;
+  const showStatus = $("#x_status").checked;
+  let md = `# ${title}\n\n`;
+  if (subtitle) md += `> ${subtitle}\n\n`;
+  const mdApp = (a) => {
+    const st = showStatus && a.status ? ` \`${STATUS_LABEL[a.status] || a.status}\`` : "";
+    const tg = (a.tags && a.tags.length) ? ` — ${a.tags.map((t) => "#" + t).join(" ")}` : "";
+    return `- ${a.emoji ? a.emoji + " " : ""}**[${a.title}](${a.url})**${st} — ${a.description}${tg}`;
+  };
+  if (group) {
+    for (const c of cats) {
+      const list = apps.filter((a) => a.categoryId === c.id);
+      if (!list.length) continue;
+      md += `## ${c.name}\n\n` + list.map(mdApp).join("\n") + "\n\n";
+    }
+  } else {
+    md += apps.map(mdApp).join("\n") + "\n";
+  }
+  md += `\n---\n_Generated by My App Hub_\n`;
+  downloadFile("README.md", md, "text/markdown;charset=utf-8");
+  toast("README.md를 다운로드했습니다.");
+}
+
+/* ---------- Self-contained viewer template ---------- */
+function viewerTemplate(data) {
+  // Embed data as JSON; viewer is dependency-free pure HTML/CSS/JS.
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  return `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>${escForAttr(data.title)}</title>
+<style>
+:root{--bg:#f6f7fb;--panel:#fff;--text:#1f2430;--soft:#5b6472;--border:#e4e7ec;--accent:#4f46e5}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding:48px 20px 80px}
+header{text-align:center;margin-bottom:36px}
+header h1{font-size:32px;margin:0 0 8px}header p{color:var(--soft);margin:0;font-size:16px}
+.search{max-width:420px;margin:22px auto 0;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 14px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.search input{border:none;outline:none;background:transparent;width:100%;font-size:14px;color:var(--text)}
+.catsec h2{font-size:18px;border-left:4px solid var(--accent);padding-left:10px;margin:34px 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 1px 3px rgba(16,24,40,.07);transition:transform .12s,box-shadow .12s;display:flex;flex-direction:column;gap:9px;text-decoration:none;color:inherit}
+.card:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(16,24,40,.16);border-color:var(--accent)}
+.ct{display:flex;align-items:center;gap:10px}.ct .em{font-size:24px}.ct .ti{font-weight:700;font-size:16px}
+.de{color:var(--soft);font-size:13.5px;flex:1}
+.meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.badge{font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;color:#fff}
+.st{font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;background:#eef0f3;color:#475569}
+.tag{font-size:11px;color:var(--soft);background:#f1f2f6;padding:2px 8px;border-radius:6px}
+.go{margin-top:4px;font-size:13px;color:var(--accent);font-weight:600}
+footer{text-align:center;color:var(--soft);font-size:12.5px;margin-top:48px}
+.empty{text-align:center;color:var(--soft);padding:40px}
+@media(max-width:600px){header h1{font-size:26px}}
+</style></head>
+<body><div class="wrap">
+<header>
+  <h1>${escHtml(data.title)}</h1>
+  ${data.subtitle ? `<p>${escHtml(data.subtitle)}</p>` : ""}
+  <div class="search"><span>🔍</span><input id="q" placeholder="검색…" autocomplete="off"/></div>
+</header>
+<div id="root"></div>
+<footer>Generated by My App Hub · ${new Date().toISOString().slice(0,10)}</footer>
+</div>
+<script>
+const DATA = ${json};
+const SL = {live:"운영중",dev:"개발중",archived:"보관"};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function card(a,catColor){
+  const tags=(a.tags||[]).slice(0,4).map(t=>'<span class="tag">#'+esc(t)+'</span>').join('');
+  const st=DATA.showStatus&&a.status?'<span class="st">'+(SL[a.status]||a.status)+'</span>':'';
+  const cb=catColor?'<span class="badge" style="background:'+esc(catColor)+'">'+esc(catName(a.categoryId))+'</span>':'';
+  return '<a class="card" href="'+esc(a.url)+'" target="_blank" rel="noopener">'+
+    '<div class="ct"><span class="em">'+esc(a.emoji||"🗂️")+'</span><span class="ti">'+esc(a.title)+'</span></div>'+
+    '<div class="de">'+esc(a.description)+'</div>'+
+    '<div class="meta">'+cb+' '+st+'</div>'+
+    (tags?'<div class="meta">'+tags+'</div>':'')+
+    '<div class="go">열기 ↗</div></a>';
+}
+function catName(id){const c=DATA.cats.find(c=>c.id===id);return c?c.name:""}
+function catColor(id){const c=DATA.cats.find(c=>c.id===id);return c?c.color:"#9aa3b2"}
+function render(q){
+  q=(q||"").toLowerCase();
+  const apps=DATA.apps.filter(a=>!q||(a.title||"").toLowerCase().includes(q)||(a.description||"").toLowerCase().includes(q)||(a.tags||[]).some(t=>t.toLowerCase().includes(q)));
+  const root=document.getElementById("root");
+  if(!apps.length){root.innerHTML='<div class="empty">결과가 없습니다.</div>';return}
+  if(DATA.group){
+    let html="";
+    for(const c of DATA.cats){
+      const list=apps.filter(a=>a.categoryId===c.id);
+      if(!list.length)continue;
+      html+='<section class="catsec"><h2>'+esc(c.name)+'</h2><div class="grid">'+list.map(a=>card(a,c.color)).join('')+'</div></section>';
+    }
+    root.innerHTML=html||'<div class="empty">결과가 없습니다.</div>';
+  } else {
+    root.innerHTML='<div class="grid">'+apps.map(a=>card(a,catColor(a.categoryId))).join('')+'</div>';
+  }
+}
+document.getElementById("q").addEventListener("input",e=>render(e.target.value));
+render("");
+<\/script>
+</body></html>`;
+}
+function escHtml(s){ return String(s==null?"":s).replace(/[&<>"']/g,(c)=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function escForAttr(s){ return escHtml(s); }
+
+/* ---------- JSON backup ---------- */
+function exportJson() {
+  downloadFile(`app-hub-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(state, null, 2), "application/json");
+  toast("JSON 백업을 내보냈습니다.");
+}
+function importJson(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const d = JSON.parse(reader.result);
+      if (!d.categories || !d.apps) throw new Error("형식 오류");
+      if (!confirm("현재 데이터를 가져온 파일로 교체합니다. 계속할까요?")) return;
+      state = d;
+      if (!state.settings) state.settings = { viewMode: "card", theme: "light" };
+      save(); applyTheme(); closeOverlays(); renderAll(); toast("데이터를 가져왔습니다.");
+    } catch (e) { toast("가져오기 실패: 올바른 백업 파일이 아닙니다."); }
+  };
+  reader.readAsText(file);
+}
+function resetAll() {
+  if (!confirm("모든 앱·카테고리·설정을 삭제하고 초기 상태로 되돌립니다. 계속할까요?")) return;
+  state = defaultData(); save(); applyTheme(); closeOverlays(); renderAll(); toast("초기화했습니다.");
+}
+
+/* ---------- Theme ---------- */
+function applyTheme() {
+  document.documentElement.setAttribute("data-theme", state.settings.theme || "light");
+  $("#themeBtn").textContent = state.settings.theme === "dark" ? "☀️" : "🌙";
+  $$("#themeSeg button").forEach((b) => b.classList.toggle("active", b.dataset.theme === state.settings.theme));
+}
+function toggleTheme() {
+  state.settings.theme = state.settings.theme === "dark" ? "light" : "dark";
+  save(); applyTheme();
+}
+
+/* ---------- Overlay helpers ---------- */
+function openOverlay(id) { closeOverlays(); $("#" + id).classList.add("open"); }
+function closeOverlays() { $$(".overlay").forEach((o) => o.classList.remove("open")); }
+
+/* ---------- Render all ---------- */
+function renderAll() { renderSidebar(); renderContent(); }
+
+/* ---------- Wire up ---------- */
+function init() {
+  applyTheme();
+  renderAll();
+
+  $("#searchInput").addEventListener("input", (e) => { search = e.target.value; renderContent(); });
+  $("#addAppBtn").onclick = () => openAppModal(null);
+  $("#manageCatBtn").onclick = openCatModal;
+  $("#exportBtn").onclick = openExportModal;
+  $("#settingsBtn").onclick = () => openOverlay("settingsOverlay");
+  $("#themeBtn").onclick = toggleTheme;
+
+  $$("#viewToggle button").forEach((b) => b.onclick = () => {
+    state.settings.viewMode = b.dataset.view; save(); renderContent();
+  });
+
+  // app modal
+  $("#saveAppBtn").onclick = saveApp;
+  $("#deleteAppBtn").onclick = deleteApp;
+
+  // category modal
+  $("#addCatBtn").onclick = addCatDraft;
+  $("#saveCatBtn").onclick = saveCats;
+
+  // export modal
+  $("#dlHtmlBtn").onclick = exportHTML;
+  $("#dlReadmeBtn").onclick = exportReadme;
+
+  // settings
+  $$("#themeSeg button").forEach((b) => b.onclick = () => { state.settings.theme = b.dataset.theme; save(); applyTheme(); });
+  $("#exportJsonBtn").onclick = exportJson;
+  $("#importJsonBtn").onclick = () => $("#importFile").click();
+  $("#importFile").onchange = (e) => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ""; };
+  $("#resetBtn").onclick = resetAll;
+
+  // close handlers
+  $$("[data-close]").forEach((b) => b.onclick = closeOverlays);
+  $$(".overlay").forEach((o) => o.addEventListener("mousedown", (e) => { if (e.target === o) closeOverlays(); }));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeOverlays();
+    if (e.key === "Enter" && $("#appOverlay").classList.contains("open") && e.target.tagName !== "TEXTAREA") saveApp();
+  });
+}
+init();
+</script>
+</body>
+</html>
