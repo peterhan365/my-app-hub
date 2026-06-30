@@ -99,7 +99,7 @@
   .cat-item[data-cat] { cursor: grab; }
   .cat-item[data-cat]:active { cursor: grabbing; }
   .cat-item.dragging { opacity: .4; }
-  .cat-item.dragover { box-shadow: inset 0 2px 0 0 var(--accent); }
+  .cat-item.dragover { box-shadow: inset 0 -2px 0 0 var(--accent); }
   .cat-item.editing { gap: 6px; padding: 5px 8px; cursor: default; }
   .cat-item .se-color { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 6px; padding: 1px; background: var(--panel); cursor: pointer; flex-shrink: 0; }
   .cat-item .se-name { flex: 1; min-width: 0; border: 1px solid var(--accent); border-radius: 7px; padding: 5px 8px; background: var(--panel); color: var(--text); outline: none; }
@@ -144,6 +144,41 @@
   .tag { font-size: 11px; color: var(--text-soft); background: var(--panel-2); padding: 2px 8px; border-radius: 6px; }
   .card-actions { display: flex; gap: 8px; margin-top: 4px; }
   .card-actions .btn { flex: 1; justify-content: center; }
+  .card-meta .copy-link, .row .copy-link {
+    margin-left: auto; padding: 3px 9px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text-soft);
+    border-radius: 999px; line-height: 1.4;
+  }
+  .card-meta .copy-link:hover, .row .copy-link:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  /* Add-app placeholder card */
+  .add-card {
+    border: 2px dashed var(--border); border-radius: var(--radius);
+    background: transparent; box-shadow: none; min-height: 220px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; color: var(--text-soft); cursor: pointer;
+    transition: border-color .12s, color .12s, background .12s, transform .12s;
+  }
+  .add-card:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); transform: translateY(-3px); }
+  .add-card .plus { font-size: 42px; line-height: 1; font-weight: 300; }
+  .add-card .add-label { font-size: 13.5px; font-weight: 600; }
+  .add-row {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 16px; border: 2px dashed var(--border); border-radius: 11px;
+    color: var(--text-soft); cursor: pointer; font-weight: 600;
+    transition: border-color .12s, color .12s, background .12s;
+  }
+  .add-row:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  /* Emoji picker */
+  .emoji-picker { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .emoji-picker button {
+    width: 32px; height: 32px; font-size: 18px; line-height: 1;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2);
+    display: grid; place-items: center; padding: 0;
+  }
+  .emoji-picker button:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .emoji-picker button.sel { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 
   /* List view */
   .list { display: flex; flex-direction: column; gap: 8px; }
@@ -281,16 +316,16 @@
       <div class="modal-head"><h3 id="appModalTitle">앱 추가</h3><button class="x" data-close>×</button></div>
       <div class="modal-body">
         <div class="field">
+          <label>링크(URL) <span class="req">*</span></label>
+          <input type="url" id="f_url" placeholder="https://..." />
+        </div>
+        <div class="field">
           <label>제목 <span class="req">*</span></label>
           <input type="text" id="f_title" placeholder="앱 이름" />
         </div>
         <div class="field">
-          <label>설명 <span class="req">*</span></label>
-          <textarea id="f_desc" placeholder="한두 줄 요약"></textarea>
-        </div>
-        <div class="field">
-          <label>링크(URL) <span class="req">*</span></label>
-          <input type="url" id="f_url" placeholder="https://..." />
+          <label>설명</label>
+          <textarea id="f_desc" placeholder="한두 줄 요약 (선택)"></textarea>
         </div>
         <div class="row2">
           <div class="field">
@@ -310,6 +345,8 @@
           <div class="field">
             <label>아이콘(이모지)</label>
             <input type="text" id="f_emoji" placeholder="🧭" maxlength="4" />
+            <div class="emoji-picker" id="emojiPicker"></div>
+            <div class="hint">버튼을 눌러 프로젝트별로 다른 아이콘을 지정하세요.</div>
           </div>
           <div class="field">
             <label>태그 (쉼표로 구분)</label>
@@ -471,6 +508,12 @@
 
 const STORAGE_KEY = "appHub.v1";
 const STATUS_LABEL = { live: "운영중", dev: "개발중", archived: "보관" };
+const EMOJI_CHOICES = [
+  "🧭","🗂️","📊","📈","📋","🗳️","🎯","🧩","🧪","⚙️",
+  "🛠️","📚","📝","💡","🚀","🔧","🌐","💬","📅","✅",
+  "🏷️","🔍","🎨","🎓","🏆","💼","📦","🤝","🧠","❤️",
+  "⭐","🔔","📌","🍱","⛪","🗣️","📞","🎤","💻","🔥",
+];
 
 /* ---------- State ---------- */
 let state = load();
@@ -650,7 +693,9 @@ function reorderCats(srcId, targetId) {
   const to = arr.findIndex((c) => c.id === targetId);
   if (from < 0 || to < 0) return;
   const [moved] = arr.splice(from, 1);
-  arr.splice(to, 0, moved);
+  // bottom band = drop below the target → insert AFTER it
+  const t = arr.findIndex((c) => c.id === targetId);
+  arr.splice(t + 1, 0, moved);
   arr.forEach((c, i) => { c.order = i + 1; });
   save(); renderSidebar();
 }
@@ -675,11 +720,16 @@ function renderContent() {
   if (apps.length === 0) {
     el.innerHTML = `<div class="empty"><div class="big">📭</div>
       <div>${search ? "검색 결과가 없습니다." : "아직 앱이 없습니다. <strong>＋ 앱 추가</strong>로 시작하세요."}</div></div>`;
+    // still offer a quick add box when there are no search results filtering
+    if (!search) el.insertAdjacentHTML("beforeend", `<div class="grid" style="margin-top:18px"><div class="add-card" id="addCardBox"><span class="plus">＋</span><span class="add-label">앱 추가</span></div></div>`);
+    wireCardEvents();
     return;
   }
+  const addCard = `<div class="add-card" id="addCardBox"><span class="plus">＋</span><span class="add-label">앱 추가</span></div>`;
+  const addRow = `<div class="add-row" id="addCardBox"><span class="plus" style="font-size:20px">＋</span><span>앱 추가</span></div>`;
   el.innerHTML = state.settings.viewMode === "card"
-    ? `<div class="grid">${apps.map(cardHTML).join("")}</div>`
-    : `<div class="list">${apps.map(rowHTML).join("")}</div>`;
+    ? `<div class="grid">${apps.map(cardHTML).join("")}${addCard}</div>`
+    : `<div class="list">${apps.map(rowHTML).join("")}${addRow}</div>`;
   wireCardEvents();
 }
 
@@ -705,8 +755,9 @@ function cardHTML(a) {
         <span class="card-emoji">${esc(a.emoji || "🗂️")}</span>
         <span class="card-title">${esc(a.title)}</span>
       </div>
-      <div class="card-desc">${esc(a.description)}</div>
-      <div class="card-meta">${catBadge(a)} ${statusBadge(a)} ${priv}</div>
+      ${a.description ? `<div class="card-desc">${esc(a.description)}</div>` : ""}
+      <div class="card-meta">${catBadge(a)} ${statusBadge(a)} ${priv}
+        <button class="copy-link" data-url="${esc(a.url)}" title="링크 복사">🔗 링크 복사</button></div>
       ${tags ? `<div class="card-meta">${tags}</div>` : ""}
       <div class="card-actions">
         <button class="btn primary sm open-app" data-url="${esc(a.url)}">열기 ↗</button>
@@ -723,6 +774,7 @@ function rowHTML(a) {
       <div class="r-desc">${esc(a.description)}</div>
     </div>
     <div class="card-meta">${catBadge(a)} ${statusBadge(a)} ${priv}</div>
+    <button class="copy-link" data-url="${esc(a.url)}" title="링크 복사">🔗 링크 복사</button>
     <div class="r-actions">
       <button class="btn primary sm open-app" data-url="${esc(a.url)}">열기 ↗</button>
       <button class="btn sm edit-app" data-id="${a.id}">편집</button>
@@ -735,6 +787,16 @@ function wireCardEvents() {
     if (url) window.open(url, "_blank", "noopener");
   });
   $$(".edit-app").forEach((b) => b.onclick = (e) => { e.stopPropagation(); openAppModal(b.dataset.id); });
+  $$(".copy-link").forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const url = b.dataset.url;
+    if (!url) return toast("복사할 링크가 없습니다.");
+    navigator.clipboard?.writeText(url).then(
+      () => toast("링크를 복사했습니다."),
+      () => toast("복사 실패 — 직접 선택해 복사하세요."));
+  });
+  const addBox = $("#addCardBox");
+  if (addBox) addBox.onclick = () => openAppModal(null);
 }
 
 /* ---------- App modal ---------- */
@@ -742,6 +804,16 @@ function fillCatSelect() {
   const sel = $("#f_cat");
   sel.innerHTML = sortedCats().map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")
     + `<option value="">— 미분류 —</option>`;
+}
+function renderEmojiPicker() {
+  const wrap = $("#emojiPicker");
+  const cur = $("#f_emoji").value.trim();
+  wrap.innerHTML = EMOJI_CHOICES.map((e) =>
+    `<button type="button" data-emoji="${esc(e)}" class="${e === cur ? "sel" : ""}">${e}</button>`).join("");
+  wrap.querySelectorAll("button").forEach((b) => b.onclick = () => {
+    $("#f_emoji").value = b.dataset.emoji;
+    renderEmojiPicker();
+  });
 }
 function openAppModal(id) {
   editingAppId = id || null;
@@ -758,16 +830,17 @@ function openAppModal(id) {
   $("#f_tags").value = (a?.tags || []).join(", ");
   $("#f_thumb").value = a?.thumbnail || "";
   $("#f_public").checked = a ? !!a.isPublic : true;
+  renderEmojiPicker();
+  $("#f_emoji").oninput = renderEmojiPicker;
   openOverlay("appOverlay");
-  setTimeout(() => $("#f_title").focus(), 50);
+  setTimeout(() => $("#f_url").focus(), 50);
 }
 function saveApp() {
   const title = $("#f_title").value.trim();
   const description = $("#f_desc").value.trim();
   let url = $("#f_url").value.trim();
-  if (!title) return toast("제목을 입력하세요.");
-  if (!description) return toast("설명을 입력하세요.");
   if (!url) return toast("링크(URL)를 입력하세요.");
+  if (!title) return toast("제목을 입력하세요.");
   if (!/^https?:\/\//i.test(url)) url = "https://" + url;
 
   const tags = $("#f_tags").value.split(",").map((t) => t.trim()).filter(Boolean);
