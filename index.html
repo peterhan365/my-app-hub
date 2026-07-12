@@ -170,6 +170,15 @@
   }
   .add-row:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
+  /* App drag-and-drop */
+  .card[data-id] { cursor: pointer; }
+  .row[data-id] { cursor: pointer; }
+  .card.app-dragging, .row.app-dragging { opacity: .3; }
+  .card.app-dragover { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row.app-dragover { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .drag-handle { color: var(--text-soft); font-size: 16px; cursor: grab; flex-shrink: 0; user-select: none; padding: 0 2px; }
+  .drag-handle:hover { color: var(--accent); }
+
   /* Emoji picker */
   .emoji-picker { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
   .emoji-picker button {
@@ -523,6 +532,7 @@ let editingAppId = null;        // null = adding
 let catDraft = null;            // working copy in category manager
 let editingCatId = null;        // sidebar inline edit
 let dragCatId = null;           // sidebar drag-reorder source
+let dragAppId = null;           // app card/row drag-reorder source
 
 /* ---------- Cloud sync (GitHub Gist) ---------- */
 const SYNC_KEY = "appHub.sync";
@@ -709,7 +719,6 @@ function renderContent() {
   $("#mainTitle").innerHTML = esc(title) + ` <span class="count" id="mainCount"></span>`;
 
   let apps = appsIn(filterCat).filter(matchesSearch);
-  apps = [...apps].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
   $("#mainCount").textContent = `· ${apps.length}개`;
 
   // view toggle active
@@ -748,7 +757,7 @@ function cardHTML(a) {
     : `<div class="card-thumb">${esc(a.emoji || "🗂️")}</div>`;
   const tags = (a.tags || []).slice(0, 4).map((t) => `<span class="tag">#${esc(t)}</span>`).join("");
   const priv = a.isPublic ? "" : `<span class="badge private">비공개</span>`;
-  return `<div class="card" data-id="${a.id}">
+  return `<div class="card" data-id="${a.id}" draggable="true">
     ${thumb}
     <div class="card-body">
       <div class="card-top">
@@ -767,7 +776,8 @@ function cardHTML(a) {
 }
 function rowHTML(a) {
   const priv = a.isPublic ? "" : `<span class="badge private">비공개</span>`;
-  return `<div class="row" data-id="${a.id}">
+  return `<div class="row" data-id="${a.id}" draggable="true">
+    <span class="drag-handle" title="드래그하여 순서 변경">⠿</span>
     <span class="r-emoji">${esc(a.emoji || "🗂️")}</span>
     <div class="r-main">
       <div class="r-title">${esc(a.title)}</div>
@@ -780,6 +790,17 @@ function rowHTML(a) {
       <button class="btn sm edit-app" data-id="${a.id}">편집</button>
     </div></div>`;
 }
+function reorderApps(srcId, targetId) {
+  if (!srcId || srcId === targetId) return;
+  const srcIdx = state.apps.findIndex((a) => a.id === srcId);
+  const tgtIdx = state.apps.findIndex((a) => a.id === targetId);
+  if (srcIdx < 0 || tgtIdx < 0) return;
+  const [moved] = state.apps.splice(srcIdx, 1);
+  const newTgt = state.apps.findIndex((a) => a.id === targetId);
+  state.apps.splice(newTgt, 0, moved);
+  save(); renderContent();
+}
+
 function wireCardEvents() {
   $$(".open-app").forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
@@ -797,6 +818,40 @@ function wireCardEvents() {
   });
   const addBox = $("#addCardBox");
   if (addBox) addBox.onclick = () => openAppModal(null);
+
+  // Click on empty area of card/row to open URL
+  $$(".card[data-id], .row[data-id]").forEach((el) => {
+    el.onclick = () => {
+      const app = state.apps.find((a) => a.id === el.dataset.id);
+      if (app?.url) window.open(app.url, "_blank", "noopener");
+    };
+  });
+
+  // Drag to reorder apps
+  $$(".card[data-id], .row[data-id]").forEach((el) => {
+    const id = el.dataset.id;
+    el.ondragstart = (e) => {
+      dragAppId = id;
+      el.classList.add("app-dragging");
+      e.dataTransfer.effectAllowed = "move";
+    };
+    el.ondragend = () => {
+      dragAppId = null;
+      $$(".card[data-id], .row[data-id]").forEach((x) => x.classList.remove("app-dragging", "app-dragover"));
+    };
+    el.ondragover = (e) => {
+      if (dragAppId && dragAppId !== id) {
+        e.preventDefault();
+        $$(".card[data-id], .row[data-id]").forEach((x) => x.classList.remove("app-dragover"));
+        el.classList.add("app-dragover");
+      }
+    };
+    el.ondrop = (e) => {
+      e.preventDefault();
+      el.classList.remove("app-dragover");
+      reorderApps(dragAppId, id);
+    };
+  });
 }
 
 /* ---------- App modal ---------- */
