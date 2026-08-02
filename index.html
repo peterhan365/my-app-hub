@@ -913,7 +913,7 @@ function saveApp() {
     Object.assign(a, data);
     toast("앱을 수정했습니다.");
   } else {
-    state.apps.push({ id: uid("app"), createdAt: nowISO(), ...data });
+    state.apps.unshift({ id: uid("app"), createdAt: nowISO(), ...data });
     toast("앱을 추가했습니다.");
   }
   save(); closeOverlays(); renderAll();
